@@ -13,14 +13,13 @@ interface CinemaSeatsProps {
   enableShadows: boolean;
 }
 
-// Restrained luxury theatrical 3D seat state colors
+// Two clean states: Available (dark neutral) and Selected (white highlighted)
 const COLOR_POV_BODY = new THREE.Color('#141921');
 const COLOR_POV_HEAD = new THREE.Color('#1b242c');
-const COLOR_AVAILABLE = new THREE.Color('#1f2836');
-const COLOR_OCCUPIED = new THREE.Color('#28161a');
-const COLOR_SELECTED = new THREE.Color('#dcdce0');
+const COLOR_AVAILABLE = new THREE.Color('#1d222c');
+const COLOR_SELECTED = new THREE.Color('#e2e2e6');
 const COLOR_SELECTED_ACTIVE = new THREE.Color('#f5f5f7');
-const COLOR_HOVER_AVAILABLE = new THREE.Color('#526074');
+const COLOR_HOVER = new THREE.Color('#4a5568');
 
 export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
   ({
@@ -37,7 +36,6 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
     const bodyRef = useRef<THREE.InstancedMesh>(null);
     const headrestRef = useRef<THREE.InstancedMesh>(null);
     const frameRef = useRef<THREE.InstancedMesh>(null);
-    const ringGeoRef = useRef<THREE.RingGeometry>(null);
 
     const selectedSet = useMemo(() => new Set(selectedSeatIds), [selectedSeatIds]);
 
@@ -52,7 +50,7 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
     );
 
     // 3 merged InstancedMesh geometries for all 276 seats (body, headrest, metallic frame)
-    const { seatBodyGeo, headrestGeo, seatFrameGeo, materials } = useMemo(() => {
+    const { seatBodyGeo, headrestGeo, seatFrameGeo, ringGeo, materials } = useMemo(() => {
       const cushion = new THREE.BoxGeometry(0.47, 0.13, 0.45);
       cushion.rotateX(-0.06);
       cushion.translate(0, 0.39, -0.03);
@@ -87,6 +85,8 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
       rightArm.dispose();
       cup.dispose();
 
+      const ring = new THREE.RingGeometry(0.25, 0.33, 20);
+
       const mats = {
         body: new THREE.MeshStandardMaterial({
           color: '#ffffff',
@@ -103,12 +103,25 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
           roughness: 0.38,
           metalness: 0.52,
         }),
+        ringSelected: new THREE.MeshBasicMaterial({
+          color: '#d4d4d8',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.55,
+        }),
+        ringActive: new THREE.MeshBasicMaterial({
+          color: '#ffffff',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+        }),
       };
 
       return {
         seatBodyGeo: mergedBody,
         headrestGeo: head,
         seatFrameGeo: mergedFrame,
+        ringGeo: ring,
         materials: mats,
       };
     }, []);
@@ -118,11 +131,10 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
         seatBodyGeo.dispose();
         headrestGeo.dispose();
         seatFrameGeo.dispose();
-        materials.body.dispose();
-        materials.headrest.dispose();
-        materials.frame.dispose();
+        ringGeo.dispose();
+        Object.values(materials).forEach((m) => m.dispose());
       };
-    }, [seatBodyGeo, headrestGeo, seatFrameGeo, materials]);
+    }, [seatBodyGeo, headrestGeo, seatFrameGeo, ringGeo, materials]);
 
     // Populate static transforms once
     useEffect(() => {
@@ -146,7 +158,7 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
       invalidate();
     }, [invalidate]);
 
-    // Synchronize 3D seat colors with Available / Selected / Occupied states
+    // Synchronize 3D seat colors with Available / Selected states
     useEffect(() => {
       const c = new THREE.Color();
       const cHead = new THREE.Color();
@@ -157,21 +169,17 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
         const isHovered = hoveredIndex === i;
 
         if (viewMode === 'overview') {
-          if (seat.status === 'occupied') {
-            c.copy(COLOR_OCCUPIED);
-            cHead.copy(COLOR_OCCUPIED).multiplyScalar(1.08);
-          } else if (isSelected) {
+          if (isSelected) {
             c.copy(isActivePov ? COLOR_SELECTED_ACTIVE : COLOR_SELECTED);
             cHead.copy(COLOR_SELECTED_ACTIVE);
           } else if (isHovered) {
-            c.copy(COLOR_HOVER_AVAILABLE);
-            cHead.copy(COLOR_HOVER_AVAILABLE).multiplyScalar(1.1);
+            c.copy(COLOR_HOVER);
+            cHead.copy(COLOR_HOVER).multiplyScalar(1.1);
           } else {
             c.copy(COLOR_AVAILABLE);
-            cHead.copy(COLOR_AVAILABLE).multiplyScalar(1.16);
+            cHead.copy(COLOR_AVAILABLE).multiplyScalar(1.14);
           }
         } else {
-          // Photorealistic dark velvet inside Seat POV / Cinema Mode
           c.copy(COLOR_POV_BODY);
           cHead.copy(COLOR_POV_HEAD);
         }
@@ -192,20 +200,19 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
       if (e.instanceId === undefined) return;
       e.stopPropagation();
       const seat: SeatData | undefined = ALL_SEATS[e.instanceId];
-      if (!seat || seat.status === 'occupied') return;
-      onToggleSeat(seat.id);
+      if (seat) {
+        onToggleSeat(seat.id);
+      }
     };
 
     const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
       if (viewMode !== 'overview') return;
       if (e.instanceId !== undefined) {
         e.stopPropagation();
-        const seat = ALL_SEATS[e.instanceId];
         if (hoveredIndex !== e.instanceId) {
           setHoveredIndex(e.instanceId);
         }
-        document.body.style.cursor =
-          seat?.status === 'occupied' ? 'not-allowed' : 'pointer';
+        document.body.style.cursor = 'pointer';
       }
     };
 
@@ -252,25 +259,23 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
           frustumCulled
         />
 
-        {/* Subtle floor rings under EVERY selected seat in Overview mode */}
+        {/* Subtle shared-geometry floor rings under every selected seat */}
         {viewMode === 'overview' &&
           selectedSeats.map((seat) => (
             <mesh
               key={`sel-ring-${seat.id}`}
+              geometry={ringGeo}
+              material={
+                seat.id === activePovSeatId
+                  ? materials.ringActive
+                  : materials.ringSelected
+              }
               position={[seat.x, seat.floorY + 0.03, seat.z]}
               rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <ringGeometry ref={ringGeoRef} args={[0.25, 0.33, 20]} />
-              <meshBasicMaterial
-                color={seat.id === activePovSeatId ? '#ffffff' : '#d4d4d8'}
-                side={THREE.DoubleSide}
-                transparent
-                opacity={seat.id === activePovSeatId ? 0.9 : 0.55}
-              />
-            </mesh>
+            />
           ))}
 
-        {/* Clean pin above the active POV seat (when at least one seat is selected) */}
+        {/* Clean pin above the active POV seat */}
         {viewMode === 'overview' && selectedSeats.length > 0 && activePovSeat && (
           <Html
             position={[activePovSeat.x, activePovSeat.floorY + 1.5, activePovSeat.z]}
@@ -285,7 +290,7 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
           </Html>
         )}
 
-        {/* Hover label showing Seat ID + State */}
+        {/* Hover label */}
         {hoveredSeat && (
           <Html
             position={[hoveredSeat.x, hoveredSeat.floorY + 1.42, hoveredSeat.z]}
@@ -296,11 +301,7 @@ export const CinemaSeats: React.FC<CinemaSeatsProps> = memo(
           >
             <div className="seat-3d-hover">
               Seat {hoveredSeat.id}
-              {hoveredSeat.status === 'occupied'
-                ? ' · Occupied'
-                : selectedSet.has(hoveredSeat.id)
-                  ? ' · Selected'
-                  : ' · Available'}
+              {selectedSet.has(hoveredSeat.id) ? ' · Selected' : ''}
             </div>
           </Html>
         )}

@@ -733,21 +733,14 @@ body,
 }
 
 .seat-cell.is-available {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.16);
-  color: rgba(245, 245, 247, 0.86);
-}
-
-.seat-cell.is-occupied {
-  background: rgba(120, 32, 40, 0.24);
-  border-color: rgba(160, 52, 62, 0.22);
-  color: rgba(245, 245, 247, 0.24);
-  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(245, 245, 247, 0.78);
 }
 
 .seat-cell.is-available:hover {
   transform: translate(-50%, -50%) scale(1.18);
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.24);
   color: #ffffff;
   z-index: 5;
 }
@@ -877,11 +870,7 @@ body,
 }
 
 .dot-available {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.dot-occupied {
-  background: rgba(150, 48, 56, 0.55);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .dot-selected {

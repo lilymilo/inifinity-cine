@@ -105,12 +105,11 @@ export function App() {
   }, []);
 
   /**
-   * Toggle any available seat between Selected and Unselected (Available).
+   * Toggle any seat between Selected and Available.
    * Shared identically between 3D auditorium clicks and 2D seat map clicks.
    */
   const handleToggleSeat = useCallback((seatId: string) => {
-    const seat = SEAT_MAP.get(seatId);
-    if (!seat || seat.status === 'occupied') return;
+    if (!SEAT_MAP.has(seatId)) return;
 
     setSelectedSeatIds((prev) => {
       const exists = prev.includes(seatId);
@@ -227,8 +226,7 @@ export function App() {
       if (nextIdx >= 0 && nextIdx < ROW_ORDER.length) {
         const targetSeat = findClosestSeatInRow(
           ROW_ORDER[nextIdx],
-          activePovSeat.x,
-          true
+          activePovSeat.x
         );
         setActivePovSeatId(targetSeat.id);
       }

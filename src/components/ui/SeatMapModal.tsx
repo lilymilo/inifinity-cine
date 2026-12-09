@@ -43,7 +43,6 @@ export const SeatMapModal: React.FC<SeatMapModalProps> = memo(
       [selectedSeatIds]
     );
 
-    // Dynamically partition rows into Front / Middle / Back thirds based on auditorium size
     const visibleRows = useMemo(() => {
       if (zoneFilter === 'all') return rows;
       const third = Math.ceil(rows.length / 3);
@@ -66,8 +65,8 @@ export const SeatMapModal: React.FC<SeatMapModalProps> = memo(
             <div>
               <h2>Choose Seats</h2>
               <p className="sheet-sub">
-                Tap any available seat across rows {rows[0]?.label}–
-                {rows[rows.length - 1]?.label} to select or deselect
+                Select any seats across rows {rows[0]?.label}–
+                {rows[rows.length - 1]?.label}
               </p>
             </div>
             <button
@@ -121,14 +120,12 @@ export const SeatMapModal: React.FC<SeatMapModalProps> = memo(
                         const leftPct =
                           ((seat.gridCol - minGridCol) / colSpan) * 100;
                         const state = getSeatState(seat, selectedSet);
-                        const isOccupied = state === 'occupied';
                         const isSelected = state === 'selected';
 
                         return (
                           <button
                             key={seat.id}
                             type="button"
-                            disabled={isOccupied}
                             className={[
                               'seat-cell',
                               `is-${state}`,
@@ -156,7 +153,7 @@ export const SeatMapModal: React.FC<SeatMapModalProps> = memo(
             </div>
           </div>
 
-          {/* Selected Seat Chips Summary */}
+          {/* Selection Counter & Seat IDs */}
           <div className="sheet-selection-strip">
             <div className="selection-summary-left">
               <span className="selection-count">
@@ -204,17 +201,10 @@ export const SeatMapModal: React.FC<SeatMapModalProps> = memo(
               <span>
                 <i className="dot dot-selected" /> Selected
               </span>
-              <span>
-                <i className="dot dot-occupied" /> Occupied
-              </span>
               {hoveredSeat && (
                 <span className="sheet-hover-hint">
-                  Seat {hoveredSeat.id} ·{' '}
-                  {hoveredSeat.status === 'occupied'
-                    ? 'Occupied'
-                    : selectedSet.has(hoveredSeat.id)
-                      ? 'Selected'
-                      : 'Available'}
+                  Seat {hoveredSeat.id}
+                  {selectedSet.has(hoveredSeat.id) ? ' · Selected' : ''}
                 </span>
               )}
             </div>

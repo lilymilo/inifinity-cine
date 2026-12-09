@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
-export type SeatAvailability = 'available' | 'occupied';
-export type SeatState = 'available' | 'selected' | 'occupied';
+export type SeatState = 'available' | 'selected';
 
 export interface RowBlockConfig {
   /** Number of seats in this contiguous horizontal block */
@@ -46,8 +45,6 @@ export interface AuditoriumLayoutConfig {
 
   /** Ordered front (nearest screen) to back (highest) */
   rows: RowLayoutConfig[];
-  /** Seat IDs marked occupied/unavailable */
-  occupiedSeatIds: string[];
 }
 
 export interface SeatData {
@@ -56,7 +53,6 @@ export interface SeatData {
   rowIndex: number; // 0 = frontmost row
   number: number; // Sequential 1..N
   section: 'main' | 'left-wing' | 'right-wing';
-  status: SeatAvailability;
   gridCol: number; // Relative to auditorium centerline (0 = screen center)
   x: number;
   floorY: number;
@@ -86,37 +82,8 @@ export interface GeneratedAuditorium {
 
 /**
  * Default Cinépolis Lippo Plaza Ekalokasari 12-row (276-seat) auditorium configuration.
- * Layout matches the screenshot structure (22 seats M-E, 2-seat left wing + stairwell + 22 seats D-B,
- * 28 seats row A) with realistic occupied clusters across rows so users can freely select seats
- * in every row from A through M.
+ * Every seat across rows A through M is freely selectable for simulation.
  */
-const REALISTIC_OCCUPIED_SEATS: string[] = [
-  // Row A (back row — scattered pairs)
-  'A15', 'A14', 'A8', 'A7', 'A22', 'A21',
-  // Row B
-  'B12', 'B11', 'B10', 'B5', 'B4', 'B19', 'B18',
-  // Row C (couple center pockets, leaving C13 and surrounding seats selectable)
-  'C11', 'C10', 'C9', 'C16', 'C15', 'C3', 'C2',
-  // Row D
-  'D14', 'D13', 'D8', 'D7', 'D6', 'D20',
-  // Row E
-  'E12', 'E11', 'E10', 'E15', 'E14', 'E5',
-  // Row F
-  'F13', 'F12', 'F11', 'F10', 'F18', 'F17',
-  // Row G
-  'G12', 'G11', 'G9', 'G8', 'G16',
-  // Row H
-  'H14', 'H13', 'H7', 'H6',
-  // Row J
-  'J12', 'J11', 'J10', 'J16', 'J15',
-  // Row K (preserving screenshot pockets while keeping plenty selectable)
-  'K22', 'K14', 'K13', 'K12', 'K7', 'K6', 'K2', 'K1',
-  // Row L
-  'L12', 'L11',
-  // Row M
-  'M12', 'M11',
-];
-
 export const CINEPOLIS_EKALOKASARI_CONFIG: AuditoriumLayoutConfig = {
   cinemaName: 'Cinépolis Lippo Plaza Ekalokasari',
   city: 'Bogor',
@@ -181,8 +148,6 @@ export const CINEPOLIS_EKALOKASARI_CONFIG: AuditoriumLayoutConfig = {
     // Back row (A): 28 continuous seats spanning full auditorium width
     { label: 'A', floorY: 4.04, blocks: [{ count: 28, startCol: -13.5, section: 'main' }] },
   ],
-
-  occupiedSeatIds: REALISTIC_OCCUPIED_SEATS,
 };
 
 /**
@@ -192,7 +157,6 @@ export const CINEPOLIS_EKALOKASARI_CONFIG: AuditoriumLayoutConfig = {
 export function generateAuditoriumLayout(
   config: AuditoriumLayoutConfig
 ): GeneratedAuditorium {
-  const occupiedSet = new Set(config.occupiedSeatIds);
   const seats: SeatData[] = [];
   const rows: RowSummary[] = [];
   const seatsByRow: Record<string, SeatData[]> = {};
@@ -217,7 +181,6 @@ export function generateAuditoriumLayout(
     });
 
     const rowSeats: SeatData[] = [];
-    // Cinépolis numbers right-to-left (highest number on left -> 1 on right)
     let currentSeatNumber = totalSeatsInRow;
 
     for (const block of rowCfg.blocks) {
@@ -234,7 +197,6 @@ export function generateAuditoriumLayout(
           rowIndex,
           number,
           section: block.section,
-          status: occupiedSet.has(id) ? 'occupied' : 'available',
           gridCol,
           x: gridCol * config.seatPitchX,
           floorY: rowCfg.floorY,
@@ -263,7 +225,6 @@ export function generateAuditoriumLayout(
   };
 }
 
-// Default generated auditorium instance (shared across 3D scene & 2D seat map)
 export const DEFAULT_AUDITORIUM = generateAuditoriumLayout(
   CINEPOLIS_EKALOKASARI_CONFIG
 );
@@ -278,22 +239,16 @@ export const SEATS_BY_ROW = DEFAULT_AUDITORIUM.seatsByRow;
 export const DEFAULT_SEAT_ID = 'C13';
 
 /**
- * Find the closest available seat (or closest seat overall) in a target row to a reference X.
+ * Find the seat in a target row whose horizontal X position is closest to referenceX.
  */
 export function findClosestSeatInRow(
   targetRow: string,
-  referenceX: number,
-  preferAvailable = true
+  referenceX: number
 ): SeatData {
   const candidates = SEATS_BY_ROW[targetRow] ?? ALL_SEATS;
-  const pool =
-    preferAvailable && candidates.some((s) => s.status === 'available')
-      ? candidates.filter((s) => s.status === 'available')
-      : candidates;
-
-  let best = pool[0];
+  let best = candidates[0];
   let bestDist = Math.abs(best.x - referenceX);
-  for (const seat of pool) {
+  for (const seat of candidates) {
     const d = Math.abs(seat.x - referenceX);
     if (d < bestDist) {
       best = seat;
@@ -303,16 +258,11 @@ export function findClosestSeatInRow(
   return best;
 }
 
-/**
- * Resolve visual seat state given availability and current selection set.
- */
 export function getSeatState(
   seat: SeatData,
   selectedSet: ReadonlySet<string>
 ): SeatState {
-  if (seat.status === 'occupied') return 'occupied';
-  if (selectedSet.has(seat.id)) return 'selected';
-  return 'available';
+  return selectedSet.has(seat.id) ? 'selected' : 'available';
 }
 
 /**
