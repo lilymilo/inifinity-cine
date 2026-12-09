@@ -56,7 +56,11 @@ export function App() {
   const [cinemaMode, setCinemaMode] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'pov' | 'overview'>('overview');
   const [houseLights, setHouseLights] = useState<boolean>(true);
-  const [showSeatMap, setShowSeatMap] = useState<boolean>(false);
+  const [showSeatMap, setShowSeatMap] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('seats') === 'open'
+      : false
+  );
   const [hideHud, setHideHud] = useState<boolean>(false);
   const [resetSignal, setResetSignal] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -66,6 +70,13 @@ export function App() {
     () => sortSeatIds(selectedSeatIds),
     [selectedSeatIds]
   );
+
+  // Guaranteed synchronized target seat between selected seats, POV indicator, and Enter Cinema CTA
+  const enterTargetSeatId = useMemo(() => {
+    if (selectedSeatIds.length === 0) return activePovSeatId;
+    if (selectedSeatIds.includes(activePovSeatId)) return activePovSeatId;
+    return sortedSelectedIds[0] ?? activePovSeatId;
+  }, [selectedSeatIds, activePovSeatId, sortedSelectedIds]);
 
   const activePovSeat = useMemo(
     () => SEAT_MAP.get(activePovSeatId) ?? SEAT_MAP.get(DEFAULT_SEAT_ID)!,
@@ -83,10 +94,11 @@ export function App() {
     const n = sortedSelectedIds.length;
     if (n === 0) return 'Choose Seats';
     if (n === 1) return `1 Seat · ${sortedSelectedIds[0]}`;
-    const preview = sortedSelectedIds.slice(0, device.isMobile ? 2 : 3).join(', ');
-    const extra = n - (device.isMobile ? 2 : 3);
+    const maxShow = device.width < 400 ? 1 : device.isMobile ? 2 : 3;
+    const preview = sortedSelectedIds.slice(0, maxShow).join(', ');
+    const extra = n - maxShow;
     return `${n} Seats · ${preview}${extra > 0 ? ` +${extra}` : ''}`;
-  }, [sortedSelectedIds, device.isMobile]);
+  }, [sortedSelectedIds, device.isMobile, device.width]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -137,13 +149,7 @@ export function App() {
   }, []);
 
   const handleEnterCinema = useCallback(() => {
-    // Ensure POV camera uses one of the selected seats if any are chosen
-    if (
-      selectedSeatIds.length > 0 &&
-      !selectedSeatIds.includes(activePovSeatId)
-    ) {
-      setActivePovSeatId(selectedSeatIds[selectedSeatIds.length - 1]);
-    }
+    setActivePovSeatId(enterTargetSeatId);
     setHouseLights(false);
     setCinemaMode(true);
     setViewMode('pov');
@@ -152,7 +158,7 @@ export function App() {
       setMobileLookLocked(true);
     }
     youtube.play();
-  }, [device.isTouch, youtube, selectedSeatIds, activePovSeatId]);
+  }, [device.isTouch, youtube, enterTargetSeatId]);
 
   const handleExitCinema = useCallback(() => {
     youtube.pause();
@@ -218,7 +224,7 @@ export function App() {
     }
   }, [device.isMobile]);
 
-  // Step POV preview smoothly across ALL rows (M -> A or A -> M)
+  // Step across ALL rows (M -> A or A -> M), keeping single-seat selection synchronized
   const handleStepRow = useCallback(
     (delta: -1 | 1) => {
       const idx = ROW_ORDER.indexOf(activePovSeat.row);
@@ -229,6 +235,9 @@ export function App() {
           activePovSeat.x
         );
         setActivePovSeatId(targetSeat.id);
+        setSelectedSeatIds((prev) =>
+          prev.length <= 1 ? [targetSeat.id] : prev
+        );
       }
     },
     [activePovSeat]
@@ -482,7 +491,7 @@ export function App() {
                   onClick={handleEnterCinema}
                 >
                   <Play size={15} fill="currentColor" strokeWidth={1.5} />
-                  <span>Enter Cinema</span>
+                  <span>Enter Cinema · {enterTargetSeatId}</span>
                 </button>
 
                 <div className="cinema-bar">
@@ -577,12 +586,12 @@ export function App() {
           <SeatMapModal
             selectedSeatIds={selectedSeatIds}
             activePovSeatId={activePovSeatId}
+            enterTargetSeatId={enterTargetSeatId}
             onToggleSeat={handleToggleSeat}
             onFocusPovSeat={handleFocusPovSeat}
             onClearSeats={handleClearSeats}
             onEnterCinema={handleEnterCinema}
             onClose={() => setShowSeatMap(false)}
-            isMobile={device.isMobile}
           />
         </Suspense>
       )}
